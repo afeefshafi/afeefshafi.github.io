@@ -1,6 +1,6 @@
 
 /* =========================================
-   ABI AI CHATBOT - REAL AI INTEGRATION
+   ABI AI CHATBOT
    Gemini AI + Cloudflare Worker
    Portfolio: Afeef Shafi
    Languages: English, Tamil, Sinhala
@@ -12,6 +12,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const API_URL =
         "https://abi-ai-backend.afeefshafii.workers.dev/";
+
+    const MAX_MESSAGE_LENGTH = 2000;
+    const MAX_HISTORY_MESSAGES = 10;
 
     /* HTML ELEMENTS */
 
@@ -28,7 +31,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const welcomeText = document.getElementById("abiWelcomeText");
     const suggestions = document.getElementById("abiSuggestions");
 
-    /* CHECK HTML ELEMENTS */
+    /* ELEMENT VALIDATION */
 
     if (
         !launcher ||
@@ -42,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
         !welcomeText ||
         !suggestions
     ) {
-        console.error("ABI Chatbot: Required HTML elements not found.");
+        console.error("ABI: Required HTML elements not found.");
         return;
     }
 
@@ -50,7 +53,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let currentLanguage = "en";
     let isSending = false;
-
     let conversationHistory = [];
 
     /* LANGUAGE CONTENT */
@@ -136,7 +138,6 @@ document.addEventListener("DOMContentLoaded", () => {
     launcher.addEventListener("click", () => {
 
         windowBox.classList.add("abi-active");
-
         launcher.style.display = "none";
 
         input.focus();
@@ -148,7 +149,6 @@ document.addEventListener("DOMContentLoaded", () => {
     closeBtn.addEventListener("click", () => {
 
         windowBox.classList.remove("abi-active");
-
         launcher.style.display = "flex";
 
     });
@@ -176,11 +176,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const content = document.createElement("div");
 
         content.className = "abi-message-content";
-
         content.textContent = text;
 
         message.appendChild(content);
-
         messages.appendChild(message);
 
         messages.scrollTop = messages.scrollHeight;
@@ -219,7 +217,6 @@ document.addEventListener("DOMContentLoaded", () => {
         content.appendChild(dots);
 
         typing.appendChild(avatar);
-
         typing.appendChild(content);
 
         messages.appendChild(typing);
@@ -250,7 +247,6 @@ document.addEventListener("DOMContentLoaded", () => {
             const language = translations[currentLanguage];
 
             welcomeTitle.textContent = language.title;
-
             welcomeText.textContent = language.welcome;
 
             input.placeholder = language.placeholder;
@@ -273,9 +269,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const button = document.createElement("button");
 
-            button.textContent = label;
-
             button.type = "button";
+            button.textContent = label;
 
             button.addEventListener("click", () => {
 
@@ -289,7 +284,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     }
 
-    /* REAL AI MESSAGE */
+    /* SEND AI MESSAGE */
 
     async function sendMessage(text) {
 
@@ -297,9 +292,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!userMessage || isSending) return;
 
-        /* MESSAGE VALIDATION */
-
-        if (userMessage.length > 2000) {
+        if (userMessage.length > MAX_MESSAGE_LENGTH) {
 
             addMessage(
                 "Please keep your message under 2000 characters.",
@@ -310,25 +303,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
         }
 
-        /* SET LOADING STATE */
-
         isSending = true;
-
         sendBtn.disabled = true;
 
         addMessage(userMessage, "user");
 
         suggestions.style.display = "none";
-
         input.value = "";
 
         const typing = showTyping();
 
         try {
-
-            /* SEND REQUEST TO CLOUDFLARE WORKER */
-
-            console.log("ABI: Sending request to Cloudflare Worker...");
 
             const response = await fetch(API_URL, {
 
@@ -342,67 +327,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     message: userMessage,
 
-                    history: conversationHistory.slice(-10)
+                    history: conversationHistory.slice(
+                        -MAX_HISTORY_MESSAGES
+                    )
 
                 })
 
             });
 
-            /* READ RESPONSE */
-
-            const responseText = await response.text();
-
-            let data;
-
-            try {
-
-                data = JSON.parse(responseText);
-
-            } catch {
-
-                console.error(
-                    "ABI: Invalid JSON response:",
-                    responseText
-                );
-
-                throw new Error(
-                    "Server returned an invalid response."
-                );
-
-            }
-
-            /* HTTP ERROR HANDLING */
+            const data = await response.json().catch(() => null);
 
             if (!response.ok) {
 
                 console.error("ABI Backend Error:", {
-
                     status: response.status,
-
                     response: data
-
                 });
 
                 throw new Error(
-
-                    data.error ||
-                    `Server error: HTTP ${response.status}`
-
+                    data?.error || `HTTP Error: ${response.status}`
                 );
 
             }
 
-            /* VALIDATE AI RESPONSE */
-
             if (
-                !data.reply ||
-                typeof data.reply !== "string"
+                !data ||
+                typeof data.reply !== "string" ||
+                !data.reply.trim()
             ) {
-
-                console.error(
-                    "ABI: Invalid AI response:",
-                    data
-                );
 
                 throw new Error("Invalid AI response received.");
 
@@ -424,24 +376,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
             );
 
-            /* KEEP LATEST 10 MESSAGES */
+            conversationHistory = conversationHistory.slice(
+                -MAX_HISTORY_MESSAGES
+            );
 
-            conversationHistory =
-                conversationHistory.slice(-10);
-
-            /* REMOVE TYPING */
+            /* DISPLAY RESPONSE */
 
             typing.remove();
-
-            /* DISPLAY AI RESPONSE */
 
             addMessage(data.reply, "bot");
 
             console.log("ABI: AI response received successfully.");
 
         } catch (error) {
-
-            /* ERROR HANDLING */
 
             console.error("ABI AI Error:", error);
 
@@ -454,10 +401,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         } finally {
 
-            /* RESET LOADING STATE */
-
             isSending = false;
-
             sendBtn.disabled = false;
 
             input.focus();
@@ -468,7 +412,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     /* FORM SUBMISSION */
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", event => {
 
         event.preventDefault();
 
